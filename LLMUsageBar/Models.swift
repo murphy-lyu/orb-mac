@@ -278,6 +278,14 @@ extension UsageWindow {
         formatter.setLocalizedDateFormatFromTemplate(kind == .fiveHour ? "jm" : "MMM d")
         return formatter.string(from: date)
     }
+
+    func detailedResetText(_ date: Date, includesSeconds: Bool = false) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = .autoupdatingCurrent
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.setLocalizedDateFormatFromTemplate(includesSeconds ? "yMMMdjms" : "MMMdjm")
+        return formatter.string(from: date)
+    }
 }
 
 extension Date {

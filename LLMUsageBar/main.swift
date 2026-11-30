@@ -842,7 +842,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let formatter = DateFormatter()
             formatter.locale = .autoupdatingCurrent
             formatter.dateStyle = .medium
-            formatter.timeStyle = .short
+            formatter.timeStyle = .medium
             button.toolTip = String(format: "status.recovery".l10n,
                                     recovery.label, formatter.string(from: reset))
         } else if let selected {
@@ -852,7 +852,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let formatter = DateFormatter()
                 formatter.locale = .autoupdatingCurrent
                 formatter.dateStyle = .medium
-                formatter.timeStyle = .short
+                formatter.timeStyle = .medium
                 details.append(String(format: "status.resetsAt".l10n, formatter.string(from: reset)))
             }
             button.toolTip = details.joined(separator: " · ")
@@ -1221,7 +1221,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func contentWidth() -> CGFloat {
-        300
+        guard let provider = lastProvider else { return 300 }
+        let widths = provider.effectiveQuotas.flatMap(\.windows).compactMap { window -> CGFloat? in
+            guard let reset = window.resetAt, !window.rolling else { return nil }
+            let value = String(format: displayPercentFormat(), window.displayPercent(for: config.percentDisplayMode))
+            let usageWidth = ("\(window.displayPercent(for: config.percentDisplayMode).progressBar())  \(value)" as NSString).size(
+                withAttributes: [.font: OrbTypography.regular(12)]).width
+            let resetWidth = (window.detailedResetText(reset) as NSString).size(
+                withAttributes: [.font: OrbTypography.regular(13)]).width
+            return ceil(usageWidth + resetWidth + 60)
+        }
+        return max(300, widths.max() ?? 300)
     }
 
     private func menuBarModeRowItem(width: CGFloat, provider: ProviderUsage? = nil) -> NSMenuItem {
@@ -1369,14 +1379,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         line.append(NSAttributedString(string: pctText, attributes: [
             .font: OrbTypography.regular(12)]))
 
-        // Match Codex's official display: time for 5-hour limits and a date for
-        // longer limits, including when a 5-hour reset crosses midnight.
+        // Expanded menu keeps the exact date and minute; menu-bar text stays compact.
         var tail: [String] = []
         if !w.rolling, let r = w.resetAt {
             if r.timeIntervalSinceNow <= 0 {
                 tail.append("time.now".l10n)
             } else if lastProvider?.providerID == .codex {
-                tail.append(w.compactResetText(r))
+                tail.append(w.detailedResetText(r))
             } else {
                 tail.append(String(format: "status.reset".l10n, r.coarseCountdown()))
             }
@@ -1448,6 +1457,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         let item = NSMenuItem()
         item.view = picker
+        item.toolTip = windows.compactMap { window in
+            guard let reset = window.resetAt, !window.rolling else { return nil }
+            return "\(window.label) · \(window.detailedResetText(reset, includesSeconds: true))"
+        }.joined(separator: "\n")
+        picker.toolTip = item.toolTip
         return item
     }
 
